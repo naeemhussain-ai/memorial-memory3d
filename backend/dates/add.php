@@ -1,0 +1,22 @@
+<?php
+require_once __DIR__ . '/../config.php';
+cors();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') err('Method not allowed', 405);
+$user = auth();
+$b    = body();
+$memorial_id = $b['memorial_id'] ?? '';
+$label       = trim($b['label'] ?? '');
+$date        = $b['date'] ?? '';
+if (!$memorial_id) err('memorial_id required');
+if (!$label)       err('label required');
+if (!$date)        err('date required');
+$st = db()->prepare('SELECT owner_id FROM memorials WHERE id = ?');
+$st->execute([$memorial_id]);
+$memorial = $st->fetch();
+if (!$memorial) err('Memorial not found', 404);
+if ($memorial['owner_id'] !== $user['id']) err('Forbidden', 403);
+$id = uuid();
+db()->prepare('INSERT INTO memorial_dates (id, memorial_id, label, date) VALUES (?, ?, ?, ?)')->execute([$id, $memorial_id, $label, $date]);
+$st = db()->prepare('SELECT * FROM memorial_dates WHERE id = ?');
+$st->execute([$id]);
+ok($st->fetch(), 201);

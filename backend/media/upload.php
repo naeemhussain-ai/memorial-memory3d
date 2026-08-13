@@ -1,0 +1,30 @@
+<?php
+require_once __DIR__ . '/../config.php';
+cors();
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') err('Method not allowed', 405);
+$user = auth();
+$memorial_id = $_POST['memorial_id'] ?? '';
+if (!$memorial_id) err('memorial_id required');
+$st = db()->prepare('SELECT owner_id FROM memorials WHERE id = ?');
+$st->execute([$memorial_id]);
+$memorial = $st->fetch();
+if (!$memorial) err('Memorial not found', 404);
+if ($memorial['owner_id'] !== $user['id']) err('Forbidden', 403);
+if (empty($_FILES['file'])) err('No file uploaded');
+$file    = $_FILES['file'];
+$ext     = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+$allowed = ['jpg','jpeg','png','webp','gif'];
+if (!in_array($ext, $allowed)) err('File type not allowed');
+if ($file['size'] > 10 * 1024 * 1024) err('File too large (max 10MB)');
+if (!is_dir(UPLOAD_DIR)) mkdir(UPLOAD_DIR, 0755, true);
+$filename = uuid() . '.' . $ext;
+$dest     = UPLOAD_DIR . $filename;
+if (!move_uploaded_file($file['tmp_name'], $dest)) err('Upload failed');
+resize_image($dest);
+$url = UPLOAD_URL . $filename;
+$id  = uuid();
+db()->prepare('INSERT INTO memorial_media (id, memorial_id, type, url, caption) VALUES (?, ?, ?, ?, ?)')
+   ->execute([$id, $memorial_id, 'photo', $url, $_POST['caption'] ?? null]);
+$st = db()->prepare('SELECT * FROM memorial_media WHERE id = ?');
+$st->execute([$id]);
+ok($st->fetch(), 201);
